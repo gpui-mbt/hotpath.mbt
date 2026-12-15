@@ -98,6 +98,26 @@ fn histogram_percentile(
 }
 
 ///|
+fn measurement_from_state(entry : MeasurementState) -> Measurement {
+  let average = if entry.calls == 0 {
+    0L
+  } else {
+    entry.total_ms / entry.calls.to_int64()
+  }
+  {
+    label: entry.label,
+    calls: entry.calls,
+    total_ms: entry.total_ms,
+    min_ms: entry.min_ms,
+    max_ms: entry.max_ms,
+    average_ms: average,
+    p50_ms: histogram_percentile(entry.buckets, entry.calls, 50, entry.max_ms),
+    p95_ms: histogram_percentile(entry.buckets, entry.calls, 95, entry.max_ms),
+    p99_ms: histogram_percentile(entry.buckets, entry.calls, 99, entry.max_ms),
+  }
+}
+
+///|
 /// Explicit application-level timing profiler.
 ///
 /// Rows are kept in first-observation order so snapshots and reports are
@@ -106,17 +126,44 @@ fn histogram_percentile(
 /// independently of observation count.
 pub struct Profiler {
   priv mut entries : Array[MeasurementState]
+  priv mut index : Map[String, Int32]
+  priv mut enabled : Bool
 }
 
 ///|
 pub fn Profiler::new() -> Profiler {
-  { entries: [], }
+  { entries: [], index: Map::new(), enabled: true, }
+}
+
+///|
+/// Enable or disable recording on this profiler.
+///
+/// When disabled, `measure*` executes the closure directly without reading the
+/// clock or updating aggregates, and `record_ms` is a no-op.
+pub fn Profiler::set_enabled(self : Profiler, enabled : Bool) -> Unit {
+  self.enabled = enabled
+}
+
+///|
+/// Return whether recording is currently enabled.
+pub fn Profiler::is_enabled(self : Profiler) -> Bool {
+  self.enabled
 }
 
 ///|
 /// Remove all recorded measurements.
 pub fn Profiler::reset(self : Profiler) -> Unit {
   self.entries = []
+  self.index = Map::new()
+}
+
+///|
+/// Look up the current immutable aggregate for a single label.
+pub fn Profiler::get(self : Profiler, label : String) -> Measurement? {
+  match self.index.get(label) {
+    Some(i) => Some(measurement_from_state(self.entries[i]))
+    None => None
+  }
 }
 
 ///|
@@ -129,12 +176,14 @@ pub fn Profiler::record_ms(
   label : String,
   elapsed_ms : Int64,
 ) -> Unit {
+  if !self.enabled {
+    return
+  }
   let elapsed = if elapsed_ms < 0L { 0L } else { elapsed_ms }
   let bucket = histogram_bucket(elapsed)
-  let mut found = false
-  for i in 0..<self.entries.length() {
-    let entry = self.entries[i]
-    if entry.label == label {
+  match self.index.get(label) {
+    Some(i) => {
+      let entry = self.entries[i]
       entry.calls = entry.calls + 1
       entry.total_ms = entry.total_ms + elapsed
       if elapsed < entry.min_ms {
@@ -144,22 +193,21 @@ pub fn Profiler::record_ms(
         entry.max_ms = elapsed
       }
       entry.buckets[bucket] = entry.buckets[bucket] + 1
-      found = true
     }
-  } nobreak {
-    ()
-  }
-  if !found {
-    let buckets = new_histogram()
-    buckets[bucket] = 1
-    self.entries.push({
-      label,
-      calls: 1,
-      total_ms: elapsed,
-      min_ms: elapsed,
-      max_ms: elapsed,
-      buckets,
-    })
+    None => {
+      let buckets = new_histogram()
+      buckets[bucket] = 1
+      let pos = self.entries.length()
+      self.entries.push({
+        label,
+        calls: 1,
+        total_ms: elapsed,
+        min_ms: elapsed,
+        max_ms: elapsed,
+        buckets,
+      })
+      self.index[label] = pos
+    }
   }
 }
 
@@ -171,10 +219,9 @@ pub fn Profiler::record_ms(
 /// `other` are appended in `other`'s insertion order.
 pub fn Profiler::merge(self : Profiler, other : Profiler) -> Unit {
   for source in other.entries {
-    let mut found = false
-    for i in 0..<self.entries.length() {
-      let target = self.entries[i]
-      if target.label == source.label {
+    match self.index.get(source.label) {
+      Some(i) => {
+        let target = self.entries[i]
         target.calls = target.calls + source.calls
         target.total_ms = target.total_ms + source.total_ms
         if source.min_ms < target.min_ms {
@@ -187,20 +234,19 @@ pub fn Profiler::merge(self : Profiler, other : Profiler) -> Unit {
           target.buckets[bucket] = target.buckets[bucket] +
             source.buckets[bucket]
         }
-        found = true
       }
-    } nobreak {
-      ()
-    }
-    if !found {
-      self.entries.push({
-        label: source.label,
-        calls: source.calls,
-        total_ms: source.total_ms,
-        min_ms: source.min_ms,
-        max_ms: source.max_ms,
-        buckets: copy_histogram(source.buckets),
-      })
+      None => {
+        let pos = self.entries.length()
+        self.entries.push({
+          label: source.label,
+          calls: source.calls,
+          total_ms: source.total_ms,
+          min_ms: source.min_ms,
+          max_ms: source.max_ms,
+          buckets: copy_histogram(source.buckets),
+        })
+        self.index[source.label] = pos
+      }
     }
   }
 }
@@ -216,11 +262,43 @@ pub fn[T] Profiler::measure_with(
   now_ms : () -> Int64,
   body : () -> T,
 ) -> T {
+  if !self.enabled {
+    return body()
+  }
   let started = now_ms()
   let result = body()
   let finished = now_ms()
   self.record_ms(label, finished - started)
   result
+}
+
+///|
+/// Measure a fallible closure with a caller-provided millisecond clock.
+///
+/// Elapsed time is recorded even when `body` raises an error, and the original
+/// error is re-raised unchanged.
+pub fn[T, E : Error] Profiler::measure_with_raise(
+  self : Profiler,
+  label : String,
+  now_ms : () -> Int64,
+  body : () -> T raise E,
+) -> T raise E {
+  if !self.enabled {
+    return body()
+  }
+  let started = now_ms()
+  try {
+    let result = body()
+    let finished = now_ms()
+    self.record_ms(label, finished - started)
+    result
+  } catch {
+    err => {
+      let finished = now_ms()
+      self.record_ms(label, finished - started)
+      raise err
+    }
+  }
 }
 
 ///|
@@ -234,26 +312,25 @@ pub fn[T] Profiler::measure(
 }
 
 ///|
+/// Measure a fallible closure using MoonBit's portable environment clock.
+pub fn[T, E : Error] Profiler::measure_raise(
+  self : Profiler,
+  label : String,
+  body : () -> T raise E,
+) -> T raise E {
+  self.measure_with_raise(
+    label,
+    fn() { @env.now().reinterpret_as_int64() },
+    body,
+  )
+}
+
+///|
 /// Return an immutable snapshot in deterministic first-observation order.
 pub fn Profiler::snapshot(self : Profiler) -> Array[Measurement] {
   let result : Array[Measurement] = []
   for entry in self.entries {
-    let average = if entry.calls == 0 {
-      0L
-    } else {
-      entry.total_ms / entry.calls.to_int64()
-    }
-    result.push({
-      label: entry.label,
-      calls: entry.calls,
-      total_ms: entry.total_ms,
-      min_ms: entry.min_ms,
-      max_ms: entry.max_ms,
-      average_ms: average,
-      p50_ms: histogram_percentile(entry.buckets, entry.calls, 50, entry.max_ms),
-      p95_ms: histogram_percentile(entry.buckets, entry.calls, 95, entry.max_ms),
-      p99_ms: histogram_percentile(entry.buckets, entry.calls, 99, entry.max_ms),
-    })
+    result.push(measurement_from_state(entry))
   }
   result
 }

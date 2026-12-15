@@ -1,18 +1,39 @@
 ///|
 fn main {
-  let profiler = @hotpath.Profiler::new()
-  profiler.record_ms("parse", 2L)
-  profiler.record_ms("parse", 4L)
-  profiler.record_ms("parse", 8L)
-  profiler.record_ms("parse", 16L)
-  profiler.record_ms("layout", 1L)
-  profiler.record_ms("layout", 2L)
-  profiler.record_ms("layout", 4L)
-  profiler.record_ms("layout", 8L)
-  profiler.record_ms("render", 3L)
-  profiler.record_ms("render", 6L)
-  profiler.record_ms("render", 9L)
-  profiler.record_ms("render", 12L)
+  let baseline = @hotpath.Profiler::new()
+  baseline.record_ms("parse", 2L)
+  baseline.record_ms("parse", 4L)
+  baseline.record_ms("parse", 8L)
+  baseline.record_ms("parse", 16L)
+  baseline.record_ms("layout", 1L)
+  baseline.record_ms("layout", 2L)
+  baseline.record_ms("layout", 4L)
+  baseline.record_ms("layout", 8L)
+  baseline.record_ms("render", 3L)
+  baseline.record_ms("render", 6L)
+  baseline.record_ms("render", 9L)
+  baseline.record_ms("render", 12L)
+
   println("Illustrative synthetic timings only (ms)")
-  println(profiler.render_text())
+  println(baseline.render_table())
+
+  let candidate = @hotpath.Profiler::new()
+  candidate.record_ms("parse", 2L)
+  candidate.record_ms("parse", 4L)
+  candidate.record_ms("parse", 8L)
+  candidate.record_ms("parse", 16L)
+  candidate.record_ms("layout", 2L)
+  candidate.record_ms("layout", 4L)
+  candidate.record_ms("layout", 8L)
+  candidate.record_ms("layout", 16L)
+  candidate.record_ms("render", 3L)
+  candidate.record_ms("render", 6L)
+  candidate.record_ms("render", 9L)
+  candidate.record_ms("render", 12L)
+
+  let comparison = @hotpath.compare_reports(
+    baseline.to_report(),
+    candidate.to_report(),
+  )
+  println(comparison.render_text())
 }

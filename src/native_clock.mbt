@@ -31,3 +31,17 @@ pub fn[T] ProfilerNs::measure_native_ns(
 ) -> T {
   self.measure_ns_with(label, () => native_clock_now_ns(), body)
 }
+
+///|
+/// Measure a fallible closure with the native monotonic clock.
+///
+/// Elapsed time is recorded even when `body` raises an error, and the original
+/// error is re-raised unchanged.
+#cfg(target="native")
+pub fn[T, E : Error] ProfilerNs::measure_native_ns_raise(
+  self : ProfilerNs,
+  label : String,
+  body : () -> T raise E,
+) -> T raise E {
+  self.measure_ns_with_raise(label, () => native_clock_now_ns(), body)
+}
