@@ -6,7 +6,6 @@ const HISTOGRAM_BUCKETS : Int32 = 64
 ///
 /// Percentiles are bounded-histogram estimates. Exact values are returned for
 /// zero/one-millisecond buckets and the estimate is always capped by max_ms.
-#derive(Show, Eq)
 pub(all) struct Measurement {
   label : String
   calls : Int32
@@ -17,7 +16,7 @@ pub(all) struct Measurement {
   p50_ms : Int64
   p95_ms : Int64
   p99_ms : Int64
-}
+} derive(Show, Eq)
 
 ///|
 struct MeasurementState {

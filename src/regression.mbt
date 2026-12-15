@@ -1,6 +1,5 @@
 ///|
 /// Metric extracted from each row during regression comparison.
-#derive(Eq)
 pub(all) enum CompareMetric {
   P50
   P95
@@ -8,16 +7,15 @@ pub(all) enum CompareMetric {
   Average
   Total
   Max
-}
+} derive(Eq)
 
 ///|
 /// Policy for labels present in only one side of a baseline/candidate pair.
-#derive(Eq)
 pub(all) enum MissingLabelPolicy {
   Allow
   Warn
   Fail
-}
+} derive(Eq)
 
 ///|
 /// Configurable offline regression policy.
@@ -26,7 +24,6 @@ pub(all) enum MissingLabelPolicy {
 /// by strictly more than `min_absolute_regression` AND its relative increase
 /// exceeds `max_relative_regression_pct` percent (evaluated with exact integer
 /// cross-multiplication to avoid floating-point drift).
-#derive(Eq)
 pub(all) struct RegressionPolicy {
   metric : CompareMetric
   max_relative_regression_pct : Int32
@@ -35,7 +32,7 @@ pub(all) struct RegressionPolicy {
   removed_label_policy : MissingLabelPolicy
   added_label_policy : MissingLabelPolicy
   fail_on_diagnostics : Bool
-}
+} derive(Eq)
 
 ///|
 /// Sensible default regression policy: compare `p95`, allow up to +10%
@@ -55,16 +52,14 @@ pub fn RegressionPolicy::default() -> RegressionPolicy {
 
 ///|
 /// Overall outcome of comparing a candidate report against a baseline.
-#derive(Eq)
 pub(all) enum Verdict {
   Pass
   Fail
   Incomparable
-}
+} derive(Eq)
 
 ///|
 /// Per-label outcome inside a `ComparisonReport`.
-#derive(Eq)
 pub(all) enum LabelStatus {
   Ok
   Regressed
@@ -72,11 +67,10 @@ pub(all) enum LabelStatus {
   Added
   Removed
   Incomparable(String)
-}
+} derive(Eq)
 
 ///|
 /// Per-label diff entry in a `ComparisonReport`.
-#derive(Eq)
 pub(all) struct LabelDiff {
   label : String
   status : LabelStatus
@@ -85,18 +79,17 @@ pub(all) struct LabelDiff {
   delta : Int64?
   delta_pct_x100 : Int64?
   reason : String
-}
+} derive(Eq)
 
 ///|
 /// Deterministic offline comparison result between baseline and candidate.
-#derive(Eq)
 pub(all) struct ComparisonReport {
   verdict : Verdict
   metric : CompareMetric
   unit : TimeUnit
   reasons : Array[String]
   diffs : Array[LabelDiff]
-}
+} derive(Eq)
 
 ///|
 fn metric_name(metric : CompareMetric) -> String {

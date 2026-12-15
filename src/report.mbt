@@ -4,15 +4,13 @@ pub const REPORT_SCHEMA_VERSION : String = "hotpath.report.v1"
 
 ///|
 /// Time unit carried by a structured report.
-#derive(Eq)
 pub(all) enum TimeUnit {
   Milliseconds
   Nanoseconds
-}
+} derive(Eq)
 
 ///|
 /// One aggregate row inside a versioned report.
-#derive(Eq)
 pub(all) struct ReportRow {
   label : String
   calls : Int32
@@ -24,37 +22,34 @@ pub(all) struct ReportRow {
   p95 : Int64
   p99 : Int64
   total_saturated : Bool
-}
+} derive(Eq)
 
 ///|
 /// Diagnostic counters captured alongside a report.
-#derive(Eq)
 pub(all) struct ReportDiagnostics {
   invalid_clock_samples : Int32
   dropped_samples : Int32
-}
+} derive(Eq)
 
 ///|
 /// Versioned, target-neutral report snapshot suitable for JSON export,
 /// Prometheus exposition, and offline regression comparisons.
-#derive(Eq)
 pub(all) struct Report {
   schema_version : String
   unit : TimeUnit
   metadata : Array[(String, String)]
   diagnostics : ReportDiagnostics
   rows : Array[ReportRow]
-}
+} derive(Eq)
 
 ///|
 /// Errors returned when decoding or validating a serialized report.
-#derive(Eq)
 pub(all) enum ReportError {
   InvalidJson(String)
   UnsupportedSchemaVersion(String)
   MissingField(String)
   InvalidField(String)
-}
+} derive(Eq)
 
 ///|
 /// Build a versioned report from a millisecond `Profiler`.

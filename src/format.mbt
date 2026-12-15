@@ -1,6 +1,5 @@
 ///|
 /// Sort order for human-readable terminal table reports.
-#derive(Eq)
 pub(all) enum SortBy {
   InsertionOrder
   TotalDesc
@@ -9,7 +8,7 @@ pub(all) enum SortBy {
   P99Desc
   CallsDesc
   LabelAsc
-}
+} derive(Eq)
 
 ///|
 fn format_scaled_2dp(

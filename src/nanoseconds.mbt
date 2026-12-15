@@ -7,7 +7,6 @@ const INT64_MAX : Int64 = 9223372036854775807L
 ///|
 /// Nanosecond-unit aggregate. Percentiles are logarithmic bucket estimates,
 /// not exact quantiles. The unit does not imply clock resolution.
-#derive(Eq)
 pub(all) struct MeasurementNs {
   label : String
   calls : Int32
@@ -19,7 +18,7 @@ pub(all) struct MeasurementNs {
   p95_ns : Int64
   p99_ns : Int64
   total_saturated : Bool
-}
+} derive(Eq)
 
 ///|
 pub extend MeasurementNs with Eq::{equal, not_equal}
